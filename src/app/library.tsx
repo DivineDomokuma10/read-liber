@@ -61,7 +61,7 @@ type LibraryFilter = "all" | "favorites";
 export default function Library() {
   const { onFilePick } = useDocFilePicker();
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark, toggleTheme } = useTheme();
   const styles = useStyles(makeLibraryStyle);
   const [state, setState] = useState<LibraryState>({
     status: "loading",
@@ -297,14 +297,16 @@ export default function Library() {
             </View>
 
             <View style={styles.headerActions}>
-              <View
-                accessible
-                accessibilityRole="image"
-                accessibilityLabel="Theme follows system appearance"
-                style={styles.themeIndicator}
+              <IconButton
+                accessibilityLabel={
+                  isDark ? "Switch to light theme" : "Switch to dark theme"
+                }
+                accessibilityRole="togglebutton"
+                accessibilityState={{ checked: isDark }}
+                onPress={toggleTheme}
               >
                 <MoonIcon color={colors.text.primary} />
-              </View>
+              </IconButton>
               <IconButton
                 accessibilityLabel="Search library"
                 onPress={() => setSearchActive(true)}

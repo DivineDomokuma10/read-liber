@@ -15,10 +15,27 @@ import { Literata_600SemiBold } from "@expo-google-fonts/literata/600SemiBold";
 
 import { useIncomingDocument } from "@/hooks";
 import { initializeDatabase } from "@/db";
+import { ThemeProvider, useTheme } from "@/theme/useTheme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Splash may already be hidden (fast refresh); nothing to do.
 });
+
+function RootNavigator() {
+  const { isDark } = useTheme();
+
+  return (
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="library" />
+        <Stack.Screen name="reader" />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   useIncomingDocument();
@@ -57,14 +74,8 @@ export default function RootLayout() {
   }
 
   return (
-    <>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="onboarding" />
-        <Stack.Screen name="library" />
-        <Stack.Screen name="reader" />
-      </Stack>
-    </>
+    <ThemeProvider>
+      <RootNavigator />
+    </ThemeProvider>
   );
 }
