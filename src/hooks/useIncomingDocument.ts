@@ -171,6 +171,19 @@ export function useIncomingDocument() {
             "The document couldn't be opened. Please try again.",
           );
           navigate("/");
+        })
+        .finally(() => {
+          /**
+           * The once-per-URL guard exists purely to swallow the cold-start
+           * double fire, which lands while this pipeline is still in flight.
+           * Clearing it here lets the SAME file be opened again later —
+           * WhatsApp re-shares the identical provider URI for a given
+           * attachment, and file managers repeat stable URIs too — instead
+           * of silently no-oping those follow-up opens forever.
+           */
+          if (handledRef.current === url) {
+            handledRef.current = null;
+          }
         });
     };
 
@@ -181,8 +194,10 @@ export function useIncomingDocument() {
 
       /**
        * Cold start can surface the intent twice (getInitialURL + the first
-       * `url` event) — process each URL once, and keep the pipeline
-       * sequential if multiple different files arrive in quick succession.
+       * `url` event) — the once-per-URL guard below swallows that double fire
+       * for as long as the pipeline is in flight, and is cleared on
+       * completion so later re-opens of the same URI are processed again.
+       * Multiple different files still queue sequentially.
        */
       if (handledRef.current === url) {
         return;
