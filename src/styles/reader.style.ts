@@ -5,6 +5,7 @@ import {
   fonts,
   glassSurface,
   interaction,
+  layout,
   radius,
   tracking,
   typography,
@@ -24,7 +25,7 @@ export const makeReaderStyle = (colors: ThemePalette) =>
     },
     header: {
       position: "absolute",
-      top: 8,
+      top: layout.headerGutter,
       left: 8,
       right: 8,
       zIndex: 20,
