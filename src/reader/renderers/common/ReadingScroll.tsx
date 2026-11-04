@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useRef } from "react";
 import {
-  Pressable,
   ScrollView,
+  type GestureResponderEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
   LayoutChangeEvent,
@@ -11,6 +11,9 @@ import {
 import type { ReaderPosition } from "../types";
 import { makeReaderStyle } from "@/styles";
 import { useStyles } from "@/theme/useTheme";
+
+const TAP_MAX_DISTANCE = 12;
+const TAP_MAX_DURATION_MS = 500;
 
 type ReadingScrollProps = {
   restore: ReaderPosition;
@@ -53,6 +56,7 @@ export function ReadingScroll({
   const scrollRef = useRef<ScrollView | null>(null);
   const measured = useRef({ viewportHeight: 0, contentHeight: 0, applied: false });
   const restorePercent = useRef(restore.percent);
+  const touch = useRef({ x: 0, y: 0, startedAt: 0, scrolled: false });
 
   const tryRestore = useCallback(() => {
     const m = measured.current;
@@ -95,19 +99,38 @@ export function ReadingScroll({
   );
 
   const signalScrollStart = useCallback(() => {
+    touch.current.scrolled = true;
     onScrollStart?.();
   }, [onScrollStart]);
 
-  const content = onTap ? (
-    <Pressable
-      accessible={false}
-      onPress={onTap}
-      style={styles.contentPadding}
-    >
-      {children}
-    </Pressable>
-  ) : (
-    <View style={styles.contentPadding}>{children}</View>
+  const handleTouchStart = useCallback((event: GestureResponderEvent) => {
+    const { pageX, pageY } = event.nativeEvent;
+    touch.current = {
+      x: pageX,
+      y: pageY,
+      startedAt: Date.now(),
+      scrolled: false,
+    };
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (event: GestureResponderEvent) => {
+      if (!onTap || touch.current.scrolled) {
+        return;
+      }
+
+      const { pageX, pageY } = event.nativeEvent;
+      const distance = Math.hypot(
+        pageX - touch.current.x,
+        pageY - touch.current.y,
+      );
+      const duration = Date.now() - touch.current.startedAt;
+
+      if (distance <= TAP_MAX_DISTANCE && duration <= TAP_MAX_DURATION_MS) {
+        onTap();
+      }
+    },
+    [onTap],
   );
 
   return (
@@ -121,8 +144,10 @@ export function ReadingScroll({
           scrollEventThrottle={64}
           onScrollBeginDrag={signalScrollStart}
           onMomentumScrollBegin={signalScrollStart}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
         >
-          {content}
+          <View style={styles.contentPadding}>{children}</View>
         </ScrollView>
       ) : (
         children
