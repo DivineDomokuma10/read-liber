@@ -20,12 +20,19 @@ export const glassShadow: ViewStyle = {
 /** DS §9 primary-action shadow color (`rgba(39, 62, 49, 0.2)`). */
 export const primaryActionShadowColor = "#273e31";
 
-/** Shared DS §7 glass fill, border, and native shadow. */
-export function glassSurface(colors: ThemePalette): ViewStyle {
+/** Shared DS §7 glass fill and border, without an outer shadow. */
+export function glassSurfaceFill(colors: ThemePalette): ViewStyle {
   return {
     borderWidth: 1,
     borderColor: colors.glass.border,
     backgroundColor: colors.glass.background,
+  };
+}
+
+/** Shared DS §7 glass fill, border, and native shadow. */
+export function glassSurface(colors: ThemePalette): ViewStyle {
+  return {
+    ...glassSurfaceFill(colors),
     ...glassShadow,
   };
 }

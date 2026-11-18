@@ -149,11 +149,11 @@ export function ReaderScreen({ documentId }: Props) {
         return;
       }
       setScaleIndex(next);
-      try {
-        Storage.setItemSync(SCALE_KEY, String(next));
-      } catch {
+      // Persistence is not part of the visual response path. A synchronous
+      // SQLite write here can make A−/A+ feel sticky on slower storage.
+      void Storage.setItem(SCALE_KEY, String(next)).catch(() => {
         // Preference write failed; scope stays for this session.
-      }
+      });
     },
     [scaleIndex],
   );

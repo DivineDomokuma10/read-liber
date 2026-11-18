@@ -6,6 +6,7 @@ import { sanitizeFilename } from "@/services/ingest.service";
 import type { PickedAsset } from "@/types/document";
 import { MIME_TO_TYPE } from "./document.utils";
 import { fingerprintFile } from "./file.utils";
+import { toBlobUtilPath } from "./filePath.utils";
 
 /**
  * Cache staging area for files received via VIEW intents ("Open with" from
@@ -219,7 +220,10 @@ export async function resolveIntentAsset(
     }
 
     const dest = new File(dir, `shared-${shortId()}-${initialName}`);
-    await ReactNativeBlobUtil.fs.cp(url, dest.uri);
+    await ReactNativeBlobUtil.fs.cp(
+      toBlobUtilPath(url),
+      toBlobUtilPath(dest.uri),
+    );
 
     const copied = new File(dest.uri);
     if (!copied.exists || copied.size === 0) {

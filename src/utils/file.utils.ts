@@ -1,6 +1,8 @@
 import { File } from "expo-file-system";
 import ReactNativeBlobUtil from "react-native-blob-util";
 
+import { toBlobUtilPath } from "./filePath.utils";
+
 export type FileFingerprint = {
   contentHash: string;
   size: number;
@@ -51,7 +53,10 @@ export async function fingerprintFile(
       return null;
     }
 
-    const contentHash = await ReactNativeBlobUtil.fs.hash(uri, "sha256");
+    const contentHash = await ReactNativeBlobUtil.fs.hash(
+      toBlobUtilPath(uri),
+      "sha256",
+    );
     if (!/^[a-f0-9]{64}$/i.test(contentHash)) {
       return null;
     }

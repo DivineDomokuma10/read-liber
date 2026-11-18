@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import type { RendererProps } from "./types";
@@ -33,6 +33,28 @@ export function TxtRenderer({
       .filter(Boolean);
   }, [state]);
 
+  const renderParagraph = useCallback(
+    ({ item }: { item: string }) => <Text style={styles.paragraph}>{item}</Text>,
+    [styles],
+  );
+
+  const statusContent =
+    state.status === "loading" ? (
+      <View style={styles.body}>
+        <ActivityIndicator />
+      </View>
+    ) : state.status === "empty" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Empty document</Text>
+        <Text style={styles.stateMessage}>This file contains no text.</Text>
+      </View>
+    ) : state.status === "error" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Couldn’t open file</Text>
+        <Text style={styles.stateMessage}>{state.message}</Text>
+      </View>
+    ) : null;
+
   return (
     <ReadingScroll
       restore={restore}
@@ -40,30 +62,10 @@ export function TxtRenderer({
       onTap={onTap}
       onScrollStart={onScrollStart}
       ready={ready}
-    >
-      {state.status === "loading" ? <ActivityIndicator /> : null}
-
-      {state.status === "empty" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Empty document</Text>
-          <Text style={styles.stateMessage}>This file contains no text.</Text>
-        </View>
-      ) : null}
-
-      {state.status === "error" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Couldn’t open file</Text>
-          <Text style={styles.stateMessage}>{state.message}</Text>
-        </View>
-      ) : null}
-
-      {ready
-        ? paragraphs.map((paragraph, index) => (
-            <Text key={index} style={styles.paragraph}>
-              {paragraph}
-            </Text>
-          ))
-        : null}
-    </ReadingScroll>
+      data={paragraphs}
+      renderItem={renderParagraph}
+      statusContent={statusContent}
+      contentVersion={fontSizeScale ?? 1}
+    />
   );
 }

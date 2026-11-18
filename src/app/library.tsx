@@ -247,37 +247,39 @@ export default function Library() {
         {searchActive ? (
           <>
             <View style={styles.searchField}>
-              <View pointerEvents="none" style={styles.searchIcon}>
-                <SearchIcon size={18} color={colors.text.muted} />
+              <View style={styles.searchFieldSurface}>
+                <View pointerEvents="none" style={styles.searchIcon}>
+                  <SearchIcon size={18} color={colors.text.muted} />
+                </View>
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  autoFocus
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect={false}
+                  inputMode="search"
+                  returnKeyType="search"
+                  maxLength={120}
+                  placeholder="Search documents"
+                  placeholderTextColor={colors.text.muted}
+                  selectionColor={colors.brand.secondary}
+                  underlineColorAndroid="transparent"
+                  style={styles.searchInput}
+                  accessibilityRole="search"
+                  accessibilityLabel="Search documents by filename"
+                />
+                {query.length > 0 ? (
+                  <TouchableOpacity
+                    style={styles.searchClear}
+                    onPress={() => setQuery("")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear library search"
+                  >
+                    <XCircleIcon size={18} color={colors.text.secondary} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                autoFocus
-                autoCapitalize="none"
-                autoComplete="off"
-                autoCorrect={false}
-                inputMode="search"
-                returnKeyType="search"
-                maxLength={120}
-                placeholder="Search documents"
-                placeholderTextColor={colors.text.muted}
-                selectionColor={colors.brand.secondary}
-                underlineColorAndroid="transparent"
-                style={styles.searchInput}
-                accessibilityRole="search"
-                accessibilityLabel="Search documents by filename"
-              />
-              {query.length > 0 ? (
-                <TouchableOpacity
-                  style={styles.searchClear}
-                  onPress={() => setQuery("")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear library search"
-                >
-                  <XCircleIcon size={18} color={colors.text.secondary} />
-                </TouchableOpacity>
-              ) : null}
             </View>
 
             <TouchableOpacity

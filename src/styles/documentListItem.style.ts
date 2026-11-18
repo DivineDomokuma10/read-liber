@@ -3,7 +3,8 @@ import { StyleSheet } from "react-native";
 import type { ThemePalette } from "@/theme";
 import {
   fonts,
-  glassSurface,
+  glassShadow,
+  glassSurfaceFill,
   interaction,
   radius,
   tracking,
@@ -14,13 +15,18 @@ import {
 export const makeDocumentListItemStyle = (colors: ThemePalette) =>
   StyleSheet.create({
     row: {
-      minHeight: 92,
       marginHorizontal: 16,
       marginBottom: 8,
       borderRadius: radius.card,
+      ...glassShadow,
+    },
+    rowSurface: {
+      minHeight: 92,
+      borderRadius: radius.card,
       flexDirection: "row",
       alignItems: "stretch",
-      ...glassSurface(colors),
+      overflow: "hidden",
+      ...glassSurfaceFill(colors),
     },
     openArea: {
       flex: 1,

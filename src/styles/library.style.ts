@@ -3,7 +3,9 @@ import { StyleSheet } from "react-native";
 import type { ThemePalette } from "@/theme";
 import {
   fonts,
+  glassShadow,
   glassSurface,
+  glassSurfaceFill,
   interaction,
   layout,
   radius,
@@ -74,11 +76,17 @@ export const makeLibraryStyle = (colors: ThemePalette) =>
     },
     searchField: {
       flex: 1,
+      borderRadius: radius.medium,
+      ...glassShadow,
+    },
+    searchFieldSurface: {
+      flex: 1,
       minHeight: interaction.preferredTarget,
       flexDirection: "row",
       alignItems: "center",
       borderRadius: radius.medium,
-      ...glassSurface(colors),
+      overflow: "hidden",
+      ...glassSurfaceFill(colors),
     },
     searchIcon: {
       marginLeft: 14,
@@ -89,6 +97,7 @@ export const makeLibraryStyle = (colors: ThemePalette) =>
       paddingLeft: 10,
       paddingRight: 4,
       paddingVertical: 8,
+      backgroundColor: "transparent",
       color: colors.text.primary,
       fontFamily: fonts.ui.regular,
       fontSize: 16,

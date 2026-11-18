@@ -321,7 +321,7 @@ function renderBlock(
   block: DocxBlock,
   styles: ReaderStyle,
   mediaUris: Map<string, string>,
-  charts: Map<string, string>,
+  charts: Map<string, ParsedChart | null>,
   onImageOpen: (uri: string, caption: string | null) => void,
 ) {
   switch (block.kind) {
@@ -354,8 +354,7 @@ function renderBlock(
       );
     }
     case "chart": {
-      const chartXml = charts.get(block.rid);
-      const chart = chartXml ? parseChartXml(chartXml) : null;
+      const chart = charts.get(block.rid);
       return chart ? (
         <DocxChart
           chart={chart}
@@ -387,6 +386,7 @@ export function DocxRenderer({
 }: RendererProps) {
   const state = useDocxDocument(uri);
   const ready = state.status === "ready";
+  const document = state.status === "ready" ? state.document : null;
   const styles = useScaledReaderStyles(fontSizeScale ?? 1);
 
   const [viewer, setViewer] = useState<{
@@ -403,54 +403,79 @@ export function DocxRenderer({
     [ready, state],
   );
 
-  return (
-    <ReadingScroll
-      restore={restore}
-      onPositionChange={onPositionChange}
-      onTap={onTap}
-      onScrollStart={onScrollStart}
-      ready={ready}
-    >
-      {state.status === "loading" ? <ActivityIndicator /> : null}
+  const parsedCharts = useMemo(() => {
+    const result = new Map<string, ParsedChart | null>();
+    if (!document) {
+      return result;
+    }
 
-      {state.status === "empty" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Empty document</Text>
-          <Text style={styles.stateMessage}>
-            This file has no readable content.
-          </Text>
+    document.charts.forEach((xml, id) => {
+      result.set(id, parseChartXml(xml));
+    });
+    return result;
+  }, [document]);
+
+  const renderDocxBlock = useCallback(
+    ({ item }: { item: DocxBlock }) =>
+      document ? (
+        <View>
+          {renderBlock(
+            item,
+            styles,
+            document.mediaUris,
+            parsedCharts,
+            onImageOpen,
+          )}
         </View>
-      ) : null}
+      ) : null,
+    [document, onImageOpen, parsedCharts, styles],
+  );
 
-      {state.status === "error" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Couldn’t open document</Text>
-          <Text style={styles.stateMessage}>{state.message}</Text>
-        </View>
-      ) : null}
+  const statusContent =
+    state.status === "loading" ? (
+      <View style={styles.body}>
+        <ActivityIndicator />
+      </View>
+    ) : state.status === "empty" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Empty document</Text>
+        <Text style={styles.stateMessage}>
+          This file has no readable content.
+        </Text>
+      </View>
+    ) : state.status === "error" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Couldn’t open document</Text>
+        <Text style={styles.stateMessage}>{state.message}</Text>
+      </View>
+    ) : null;
 
-      {ready && state.document.skippedImages > 0 ? (
+  const headerContent = useMemo(
+    () =>
+      document && document.skippedImages > 0 ? (
         <Text style={styles.docxUnsupported}>
-          {state.document.skippedImages} oversized image
-          {state.document.skippedImages === 1 ? "" : "s"} skipped to keep the
+          {document.skippedImages} oversized image
+          {document.skippedImages === 1 ? "" : "s"} skipped to keep the
           document readable.
         </Text>
-      ) : null}
+      ) : null,
+    [document, styles],
+  );
 
-      {ready
-        ? blocks.map((block, index) => (
-            <View key={index}>
-              {renderBlock(
-                block,
-                styles,
-                state.document.mediaUris,
-                state.document.charts,
-                onImageOpen,
-              )}
-            </View>
-          ))
-        : null}
-
+  return (
+    <>
+      <ReadingScroll
+        restore={restore}
+        onPositionChange={onPositionChange}
+        onTap={onTap}
+        onScrollStart={onScrollStart}
+        ready={ready}
+        data={blocks}
+        renderItem={renderDocxBlock}
+        statusContent={statusContent}
+        headerContent={headerContent}
+        contentVersion={fontSizeScale ?? 1}
+      />
       {viewer ? (
         <DocxImageViewer
           key={viewer.uri}
@@ -460,6 +485,6 @@ export function DocxRenderer({
           styles={styles}
         />
       ) : null}
-    </ReadingScroll>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import type { ReaderStyle } from "@/styles";
@@ -31,14 +31,14 @@ function renderBlock(
 
       return styleKey ? (
         <Text style={styles[styleKey]}>
-          <InlineText spans={block.spans} overrideStyles={styles} />
+          <InlineText spans={block.spans} styles={styles} />
         </Text>
       ) : null;
     }
     case "paragraph":
       return (
         <Text style={styles.paragraph}>
-          <InlineText spans={block.spans} overrideStyles={styles} />
+          <InlineText spans={block.spans} styles={styles} />
         </Text>
       );
     case "listItem":
@@ -51,7 +51,7 @@ function renderBlock(
         >
           <Text style={styles.mdListMarker}>{block.label}</Text>
           <Text style={styles.mdListItemText}>
-            <InlineText spans={block.spans} overrideStyles={styles} />
+            <InlineText spans={block.spans} styles={styles} />
           </Text>
         </View>
       );
@@ -65,7 +65,7 @@ function renderBlock(
     case "quote":
       return (
         <Text style={styles.mdQuote}>
-          <InlineText spans={block.spans} overrideStyles={styles} />
+          <InlineText spans={block.spans} styles={styles} />
         </Text>
       );
     case "rule":
@@ -96,6 +96,28 @@ export function MdRenderer({
     [ready, state],
   );
 
+  const renderMarkdownBlock = useCallback(
+    ({ item }: { item: MdBlock }) => <View>{renderBlock(item, styles)}</View>,
+    [styles],
+  );
+
+  const statusContent =
+    state.status === "loading" ? (
+      <View style={styles.body}>
+        <ActivityIndicator />
+      </View>
+    ) : state.status === "empty" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Empty document</Text>
+        <Text style={styles.stateMessage}>This file contains no text.</Text>
+      </View>
+    ) : state.status === "error" ? (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>Couldn’t open file</Text>
+        <Text style={styles.stateMessage}>{state.message}</Text>
+      </View>
+    ) : null;
+
   return (
     <ReadingScroll
       restore={restore}
@@ -103,28 +125,10 @@ export function MdRenderer({
       onTap={onTap}
       onScrollStart={onScrollStart}
       ready={ready}
-    >
-      {state.status === "loading" ? <ActivityIndicator /> : null}
-
-      {state.status === "empty" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Empty document</Text>
-          <Text style={styles.stateMessage}>This file contains no text.</Text>
-        </View>
-      ) : null}
-
-      {state.status === "error" ? (
-        <View style={styles.body}>
-          <Text style={styles.stateTitle}>Couldn’t open file</Text>
-          <Text style={styles.stateMessage}>{state.message}</Text>
-        </View>
-      ) : null}
-
-      {ready
-        ? blocks.map((block, index) => (
-            <View key={index}>{renderBlock(block, styles)}</View>
-          ))
-        : null}
-    </ReadingScroll>
+      data={blocks}
+      renderItem={renderMarkdownBlock}
+      statusContent={statusContent}
+      contentVersion={fontSizeScale ?? 1}
+    />
   );
 }

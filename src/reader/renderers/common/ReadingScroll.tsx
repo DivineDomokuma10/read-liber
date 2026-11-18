@@ -1,10 +1,18 @@
-import { ReactNode, useCallback, useRef } from "react";
 import {
-  ScrollView,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactElement,
+} from "react";
+import {
+  FlatList,
   type GestureResponderEvent,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  LayoutChangeEvent,
+  type LayoutChangeEvent,
+  type ListRenderItem,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
   View,
 } from "react-native";
 
@@ -14,80 +22,154 @@ import { useStyles } from "@/theme/useTheme";
 
 const TAP_MAX_DISTANCE = 12;
 const TAP_MAX_DURATION_MS = 500;
+const indexKeyExtractor = (_item: unknown, index: number) => String(index);
 
-type ReadingScrollProps = {
+type ReadingScrollProps<Item> = {
   restore: ReaderPosition;
   onPositionChange: (page: number, percent: number) => void;
-  /**
-   * Fired for a user-initiated scroll gesture (begin-drag and momentum),
-   * NOT for the programmatic restore scroll — the screen auto-hides reading
-   * controls on this signal.
-   */
+  /** Fired only for user-initiated drag/fling navigation. */
   onScrollStart?: () => void;
-  /**
-   * Fired for a tap on the content. RN's touch system discriminates the
-   * gesture for us: drags/flings turn into scroll events, so a resolved
-   * "press" here is a genuine tap.
-   */
+  /** Fired for a single, stationary tap on the reading content. */
   onTap?: () => void;
-  /** True once the strategy has real content to show; gates the ScrollView. */
+  /** True once the strategy has real document blocks to display. */
   ready: boolean;
-  children: ReactNode;
+  data: readonly Item[];
+  renderItem: ListRenderItem<Item>;
+  keyExtractor?: (item: Item, index: number) => string;
+  statusContent?: ReactElement | null;
+  headerContent?: ReactElement | null;
+  /** Changes whenever typography alters item measurements. */
+  contentVersion?: string | number;
+};
+
+type ScrollMetrics = {
+  viewportHeight: number;
+  contentHeight: number;
+  offset: number;
+  restored: boolean;
 };
 
 /**
- * Scroll shell for every percent-based strategy (TXT, MD, and the structured
- * DOCX block pipeline). Owns the scroll restore + percent reporting entirely:
- * strategies pass content and never touch refs.
+ * Virtualized scroll shell shared by TXT, Markdown, and DOCX.
  *
- * Restore applies once per mount, riding on measurement: percent needs both
- * viewport height (onLayout) and content height (onContentSizeChange)
- * before an offset is settable.
+ * A plain ScrollView keeps every document block mounted, so changing one text
+ * style forces an entire long document through JS reconciliation and native
+ * layout. FlatList bounds that work to the visible window. Progress remains a
+ * document-wide percentage, and typography changes re-anchor that percentage
+ * after the new content height is measured.
  */
-export function ReadingScroll({
+export function ReadingScroll<Item>({
   restore,
   onPositionChange,
   onScrollStart,
   onTap,
   ready,
-  children,
-}: ReadingScrollProps) {
+  data,
+  renderItem,
+  keyExtractor,
+  statusContent,
+  headerContent,
+  contentVersion = 0,
+}: ReadingScrollProps<Item>): ReactElement {
   const styles = useStyles(makeReaderStyle);
-  const scrollRef = useRef<ScrollView | null>(null);
-  const measured = useRef({ viewportHeight: 0, contentHeight: 0, applied: false });
+  const listRef = useRef<FlatList<Item> | null>(null);
+  const metrics = useRef<ScrollMetrics>({
+    viewportHeight: 0,
+    contentHeight: 0,
+    offset: 0,
+    restored: false,
+  });
   const restorePercent = useRef(restore.percent);
-  const touch = useRef({ x: 0, y: 0, startedAt: 0, scrolled: false });
+  const previousContentVersion = useRef(contentVersion);
+  const pendingScalePercent = useRef<number | null>(null);
+  const touch = useRef({
+    x: 0,
+    y: 0,
+    startedAt: 0,
+    scrolled: false,
+    valid: false,
+  });
+  const contentContainerStyle = useMemo(
+    () => [styles.contentPadding, !ready && styles.contentPending],
+    [ready, styles],
+  );
 
-  const tryRestore = useCallback(() => {
-    const m = measured.current;
-    if (m.applied || !scrollRef.current) {
-      return;
-    }
-    if (!m.viewportHeight || !m.contentHeight) {
-      return;
-    }
-
-    m.applied = true;
-    const denominator = Math.max(m.contentHeight - m.viewportHeight, 1);
-    scrollRef.current.scrollTo({
-      y: denominator * (restorePercent.current / 100),
+  const scrollToPercent = useCallback((percent: number) => {
+    const current = metrics.current;
+    const denominator = Math.max(
+      current.contentHeight - current.viewportHeight,
+      0,
+    );
+    listRef.current?.scrollToOffset({
+      offset: denominator * (Math.min(Math.max(percent, 0), 100) / 100),
       animated: false,
     });
   }, []);
 
-  const handleLayout = useCallback((e: LayoutChangeEvent) => {
-    measured.current.viewportHeight = e.nativeEvent.layout.height;
-    tryRestore();
-  }, [tryRestore]);
+  const tryRestore = useCallback(() => {
+    const current = metrics.current;
+    if (
+      current.restored ||
+      !ready ||
+      !current.viewportHeight ||
+      !current.contentHeight
+    ) {
+      return;
+    }
 
-  const handleContentSizeChange = useCallback((_w: number, h: number) => {
-    measured.current.contentHeight = h;
-    tryRestore();
-  }, [tryRestore]);
+    current.restored = true;
+    scrollToPercent(restorePercent.current);
+  }, [ready, scrollToPercent]);
+
+  /** Capture the old logical position before scaled styles are painted. */
+  useLayoutEffect(() => {
+    if (previousContentVersion.current === contentVersion) {
+      return;
+    }
+
+    const current = metrics.current;
+    const denominator = Math.max(
+      current.contentHeight - current.viewportHeight,
+      1,
+    );
+    pendingScalePercent.current = Math.min(
+      Math.max((current.offset / denominator) * 100, 0),
+      100,
+    );
+    previousContentVersion.current = contentVersion;
+  }, [contentVersion]);
+
+  const handleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      metrics.current.viewportHeight = event.nativeEvent.layout.height;
+      tryRestore();
+    },
+    [tryRestore],
+  );
+
+  const handleContentSizeChange = useCallback(
+    (_width: number, height: number) => {
+      metrics.current.contentHeight = height;
+
+      if (pendingScalePercent.current !== null) {
+        const percent = pendingScalePercent.current;
+        pendingScalePercent.current = null;
+        scrollToPercent(percent);
+        return;
+      }
+
+      tryRestore();
+    },
+    [scrollToPercent, tryRestore],
+  );
 
   const handleScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      metrics.current.offset = contentOffset.y;
+      metrics.current.contentHeight = contentSize.height;
+      metrics.current.viewportHeight = layoutMeasurement.height;
+
       const denominator = Math.max(
         contentSize.height - layoutMeasurement.height,
         1,
@@ -104,18 +186,19 @@ export function ReadingScroll({
   }, [onScrollStart]);
 
   const handleTouchStart = useCallback((event: GestureResponderEvent) => {
-    const { pageX, pageY } = event.nativeEvent;
+    const { pageX, pageY, touches } = event.nativeEvent;
     touch.current = {
       x: pageX,
       y: pageY,
       startedAt: Date.now(),
       scrolled: false,
+      valid: touches.length === 1,
     };
   }, []);
 
   const handleTouchEnd = useCallback(
     (event: GestureResponderEvent) => {
-      if (!onTap || touch.current.scrolled) {
+      if (!onTap || !touch.current.valid || touch.current.scrolled) {
         return;
       }
 
@@ -135,23 +218,28 @@ export function ReadingScroll({
 
   return (
     <View style={styles.rendererWrap} onLayout={handleLayout}>
-      {ready ? (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.contentScroll}
-          onScroll={handleScroll}
-          onContentSizeChange={handleContentSizeChange}
-          scrollEventThrottle={64}
-          onScrollBeginDrag={signalScrollStart}
-          onMomentumScrollBegin={signalScrollStart}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-        >
-          <View style={styles.contentPadding}>{children}</View>
-        </ScrollView>
-      ) : (
-        children
-      )}
+      <FlatList
+        ref={listRef}
+        style={styles.contentScroll}
+        contentContainerStyle={contentContainerStyle}
+        data={ready ? data : []}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor ?? indexKeyExtractor}
+        ListEmptyComponent={ready ? null : statusContent}
+        ListHeaderComponent={ready ? headerContent : null}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={16}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+        onScroll={handleScroll}
+        onContentSizeChange={handleContentSizeChange}
+        scrollEventThrottle={64}
+        onScrollBeginDrag={signalScrollStart}
+        onMomentumScrollBegin={signalScrollStart}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      />
     </View>
   );
 }

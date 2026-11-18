@@ -152,6 +152,9 @@ export const makeReaderStyle = (colors: ThemePalette) =>
       paddingHorizontal: 33,
       paddingBottom: 64,
     },
+    contentPending: {
+      flexGrow: 1,
+    },
     mdH1: {
       color: colors.readingText,
       fontFamily: fonts.reading.medium,

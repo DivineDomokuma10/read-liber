@@ -89,7 +89,6 @@ export function DocumentListItem({
     <Animated.View
       style={[
         styles.row,
-        missing && styles.rowMissing,
         {
           opacity: entryValue,
           transform: [
@@ -109,74 +108,76 @@ export function DocumentListItem({
         },
       ]}
     >
-      <Pressable
-        style={styles.openArea}
-        onPress={() => onPress(document)}
-        onPressIn={() => animateTo(1)}
-        onPressOut={() => animateTo(0)}
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${document.name}, ${accessibilityDetail}`}
-      >
-        <FormatBadge type={document.type} />
+      <View style={[styles.rowSurface, missing && styles.rowMissing]}>
+        <Pressable
+          style={styles.openArea}
+          onPress={() => onPress(document)}
+          onPressIn={() => animateTo(1)}
+          onPressOut={() => animateTo(0)}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${document.name}, ${accessibilityDetail}`}
+        >
+          <FormatBadge type={document.type} />
 
-        <View style={styles.meta}>
-          <Text style={styles.name} numberOfLines={1}>
-            {document.name}
-          </Text>
-
-          <View style={styles.detailRow}>
-            <FormatBadge type={document.type} variant="tag" />
-            <Text style={styles.detail} numberOfLines={1}>
-              {missing ? "File unavailable" : positionLabel}
+          <View style={styles.meta}>
+            <Text style={styles.name} numberOfLines={1}>
+              {document.name}
             </Text>
+
+            <View style={styles.detailRow}>
+              <FormatBadge type={document.type} variant="tag" />
+              <Text style={styles.detail} numberOfLines={1}>
+                {missing ? "File unavailable" : positionLabel}
+              </Text>
+              {!missing ? (
+                <>
+                  <Text style={styles.detailDivider}>·</Text>
+                  <Text style={styles.detail} numberOfLines={1}>
+                    {lastOpenedLabel}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+
             {!missing ? (
-              <>
-                <Text style={styles.detailDivider}>·</Text>
-                <Text style={styles.detail} numberOfLines={1}>
-                  {lastOpenedLabel}
-                </Text>
-              </>
+              <View style={styles.progressRow}>
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[styles.progressFill, { width: `${progress}%` }]}
+                  />
+                </View>
+                <Text style={styles.progressLabel}>{Math.round(progress)}%</Text>
+              </View>
             ) : null}
           </View>
+        </Pressable>
 
-          {!missing ? (
-            <View style={styles.progressRow}>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[styles.progressFill, { width: `${progress}%` }]}
-                />
-              </View>
-              <Text style={styles.progressLabel}>{Math.round(progress)}%</Text>
-            </View>
-          ) : null}
-        </View>
-      </Pressable>
-
-      <Pressable
-        style={({ pressed }) => [
-          styles.favoriteButton,
-          (favoritePending || pressed) && styles.favoriteButtonPending,
-        ]}
-        onPress={() => onFavoriteChange(document, !document.favorite)}
-        disabled={favoritePending}
-        hitSlop={4}
-        accessibilityRole="togglebutton"
-        accessibilityLabel={
-          document.favorite
-            ? `Remove ${document.name} from favorites`
-            : `Add ${document.name} to favorites`
-        }
-        accessibilityState={{
-          checked: document.favorite,
-          disabled: favoritePending,
-        }}
-      >
-        {document.favorite ? (
-          <StarFilledIcon size={18} color={colors.favorite.color} />
-        ) : (
-          <StarIcon size={18} color={colors.text.muted} />
-        )}
-      </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            styles.favoriteButton,
+            (favoritePending || pressed) && styles.favoriteButtonPending,
+          ]}
+          onPress={() => onFavoriteChange(document, !document.favorite)}
+          disabled={favoritePending}
+          hitSlop={4}
+          accessibilityRole="togglebutton"
+          accessibilityLabel={
+            document.favorite
+              ? `Remove ${document.name} from favorites`
+              : `Add ${document.name} to favorites`
+          }
+          accessibilityState={{
+            checked: document.favorite,
+            disabled: favoritePending,
+          }}
+        >
+          {document.favorite ? (
+            <StarFilledIcon size={18} color={colors.favorite.color} />
+          ) : (
+            <StarIcon size={18} color={colors.text.muted} />
+          )}
+        </Pressable>
+      </View>
     </Animated.View>
   );
 }
