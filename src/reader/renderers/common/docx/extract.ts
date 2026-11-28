@@ -21,6 +21,10 @@ import { getAttr, scanXml, type XmlAttrs } from "./xml";
 export const MAX_DOCX_BYTES = 64 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_TOTAL_MEDIA_BYTES = 30 * 1024 * 1024;
+/** Uncompressed XML parts (document, relationships, charts) are capped to
+ *  prevent zip-bomb style expansion from freezing or crashing the reader. */
+export const MAX_XML_ENTRY_BYTES = 8 * 1024 * 1024;
+export const MAX_TOTAL_XML_BYTES = 16 * 1024 * 1024;
 
 const DOCUMENT_XML = "word/document.xml";
 const RELS_XML = "word/_rels/document.xml.rels";
@@ -104,17 +108,44 @@ function isInflatable(info: UnzipFileInfo): boolean {
   return info.compression === 0 || info.compression === 8;
 }
 
+function assertXmlEntrySize(info: UnzipFileInfo): void {
+  if (info.originalSize > MAX_XML_ENTRY_BYTES) {
+    throw new DocxFormatError(
+      "This Word document is too complex to open safely.",
+    );
+  }
+}
+
 export function extractDocxDocument(zipBytes: Uint8Array): DocxDocument {
   if (zipBytes.length > MAX_DOCX_BYTES) {
     throw new DocxFormatError("This Word document is too large to open.");
   }
 
   let firstPass: Record<string, Uint8Array>;
+  let coreXmlBytes = 0;
   try {
     firstPass = unzipSync(zipBytes, {
-      filter: (info) => isInflatable(info) && (info.name === DOCUMENT_XML || info.name === RELS_XML),
+      filter: (info) => {
+        if (!isInflatable(info)) {
+          return false;
+        }
+        if (info.name !== DOCUMENT_XML && info.name !== RELS_XML) {
+          return false;
+        }
+        assertXmlEntrySize(info);
+        coreXmlBytes += info.originalSize;
+        if (coreXmlBytes > MAX_TOTAL_XML_BYTES) {
+          throw new DocxFormatError(
+            "This Word document is too complex to open safely.",
+          );
+        }
+        return true;
+      },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DocxFormatError) {
+      throw error;
+    }
     throw new DocxFormatError(
       "This file isn't a valid Word document (or is password-protected).",
     );
@@ -150,6 +181,7 @@ export function extractDocxDocument(zipBytes: Uint8Array): DocxDocument {
 
   if (wantedMedia.size > 0 || wantedCharts.size > 0) {
     let totalMediaBytes = 0;
+    let totalChartXmlBytes = 0;
     let secondPass: Record<string, Uint8Array> = {};
     try {
       secondPass = unzipSync(zipBytes, {
@@ -168,11 +200,26 @@ export function extractDocxDocument(zipBytes: Uint8Array): DocxDocument {
             totalMediaBytes += info.originalSize;
             return true;
           }
-          return wantedCharts.has(info.name);
+          if (wantedCharts.has(info.name)) {
+            // Oversized chart XML is skipped (best-effort) rather than failing
+            // the whole document, since text and other content can still render.
+            if (info.originalSize > MAX_XML_ENTRY_BYTES) {
+              return false;
+            }
+            totalChartXmlBytes += info.originalSize;
+            if (coreXmlBytes + totalChartXmlBytes > MAX_TOTAL_XML_BYTES) {
+              return false;
+            }
+            return true;
+          }
+          return false;
         },
       });
-    } catch {
-      // Media surface is best-effort: a corrupt part never kills the text.
+    } catch (error) {
+      if (error instanceof DocxFormatError) {
+        throw error;
+      }
+      // Media/chart surface is best-effort: a corrupt part never kills text.
       secondPass = {};
     }
 

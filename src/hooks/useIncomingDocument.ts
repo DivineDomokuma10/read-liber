@@ -9,6 +9,7 @@ import { reuseDuplicateDocument } from "@/services/dedupe.service";
 import { ingestToLocal } from "@/services/ingest.service";
 import {
   cleanupIntentAsset,
+  deleteFileIfExists,
   isSharedIntentUrl,
   mimeToDocumentType,
   resolveIntentAsset,
@@ -106,13 +107,17 @@ async function handleSharedDocument(
     return;
   }
 
+  let saved = false;
   try {
     const row = toDocumentRow(asset, localUri);
-    const saved = await persistRow(row);
+    saved = await persistRow(row);
 
     if (saved) {
       navigate(`/reader?id=${row.id}`);
     } else {
+      if (localUri) {
+        deleteFileIfExists(localUri);
+      }
       navigate("/");
     }
   } finally {

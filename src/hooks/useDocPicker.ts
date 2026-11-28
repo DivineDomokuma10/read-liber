@@ -8,6 +8,7 @@ import { reuseDuplicateDocument } from "@/services/dedupe.service";
 import { ingestToLocal } from "@/services/ingest.service";
 import { ACCEPTED_MIME_TYPE } from "@/data/constant";
 import {
+  deleteFileIfExists,
   fingerprintFile,
   toDocumentRow,
   UnsupportedTypeError,
@@ -17,7 +18,7 @@ export const useDocFilePicker = () => {
   const [error, setError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<DocumentRow | null>(null);
 
-  const persist = async (row: DocumentRow): Promise<boolean> => {
+  const trySave = async (row: DocumentRow): Promise<boolean> => {
     try {
       const result = await Database.saveDocument(row);
 
@@ -28,7 +29,6 @@ export const useDocFilePicker = () => {
       }
 
       setError("Could not save document. Please try again.");
-
       return false;
     } catch (e) {
       console.error(e);
@@ -36,6 +36,32 @@ export const useDocFilePicker = () => {
       return false;
     }
   };
+
+  const persistWithRetry = (row: DocumentRow): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      const attempt = async () => {
+        if (await trySave(row)) {
+          resolve(true);
+          return;
+        }
+
+        Alert.alert(
+          "Couldn't save document",
+          "Storage write failed. Tap Retry to try again.",
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            {
+              text: "Retry",
+              onPress: () => {
+                void attempt();
+              },
+            },
+          ],
+        );
+      };
+
+      void attempt();
+    });
 
   const onFilePick = async (): Promise<DocumentRow | null> => {
     try {
@@ -97,23 +123,24 @@ export const useDocFilePicker = () => {
         pending = toDocumentRow(resolvedAsset, localUri);
       } catch (e) {
         if (e instanceof UnsupportedTypeError) {
+          if (localUri) {
+            deleteFileIfExists(localUri);
+          }
           setError(`"${asset.name}" isn't a supported type yet.`);
           return null;
+        }
+        if (localUri) {
+          deleteFileIfExists(localUri);
         }
         throw e;
       }
 
-      const saved = await persist(pending);
+      const saved = await persistWithRetry(pending);
 
       if (!saved) {
-        Alert.alert(
-          "Couldn't save document",
-          "Storage write failed. Tap Retry to try again.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Retry", onPress: () => void persist(pending) },
-          ],
-        );
+        if (localUri) {
+          deleteFileIfExists(localUri);
+        }
         return null;
       }
       return pending;

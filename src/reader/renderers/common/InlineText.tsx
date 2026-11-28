@@ -36,11 +36,9 @@ export function InlineText({ spans, styles }: InlineTextProps): ReactNode {
           </Text>
         );
       case "link":
-        return (
-          <Text key={index} style={styles.spanLink}>
-            {span.text}
-          </Text>
-        );
+        // Render as plain text in V1: links are not opened, so avoid implying
+        // interactivity. The label remains readable.
+        return span.text;
       default:
         return span.text;
     }
