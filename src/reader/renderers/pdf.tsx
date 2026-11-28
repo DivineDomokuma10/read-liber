@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Pdf from "react-native-pdf";
 
+import { preflightFile } from "@/reader/fileSafety";
 import type { RendererProps } from "./types";
 import { makeReaderStyle } from "@/styles";
 import { useStyles, useTheme } from "@/theme/useTheme";
@@ -29,6 +30,18 @@ export function PdfRenderer({
   // The first onPageChanged is often the initial layout's page settle, not a
   // user gesture — skip it before treating page moves as navigation.
   const pageEventCount = useRef(0);
+  const preflight = preflightFile(uri, "pdf");
+
+  if (preflight.status === "reject") {
+    return (
+      <View style={styles.body}>
+        <Text style={styles.stateTitle}>
+          {preflight.reason === "empty" ? "Empty document" : "Couldn’t open PDF"}
+        </Text>
+        <Text style={styles.stateMessage}>{preflight.message}</Text>
+      </View>
+    );
+  }
 
   if (error) {
     return (

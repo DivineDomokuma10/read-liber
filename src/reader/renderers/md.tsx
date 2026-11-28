@@ -87,7 +87,7 @@ export function MdRenderer({
   onScrollStart,
   fontSizeScale,
 }: RendererProps) {
-  const state = usePlainText(uri);
+  const state = usePlainText(uri, "md");
   const ready = state.status === "ready";
   const styles = useScaledReaderStyles(fontSizeScale ?? 1);
 

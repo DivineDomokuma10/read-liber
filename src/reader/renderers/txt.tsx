@@ -19,7 +19,7 @@ export function TxtRenderer({
   onScrollStart,
   fontSizeScale,
 }: RendererProps) {
-  const state = usePlainText(uri);
+  const state = usePlainText(uri, "txt");
   const ready = state.status === "ready";
   const styles = useScaledReaderStyles(fontSizeScale ?? 1);
 

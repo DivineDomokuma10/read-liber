@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { File } from "expo-file-system";
 
+import { preflightFile } from "@/reader/fileSafety";
 import {
   DocxFormatError,
   extractDocxDocument,
@@ -45,6 +46,20 @@ export function useDocxDocument(uri: string): DocxDocState {
 
     (async () => {
       try {
+        const decision = preflightFile(uri, "docx");
+        if (decision.status === "reject") {
+          if (!cancelled) {
+            setResult({
+              uri,
+              state:
+                decision.reason === "empty"
+                  ? { status: "empty" }
+                  : { status: "error", message: decision.message },
+            });
+          }
+          return;
+        }
+
         const bytes = await new File(uri).bytes();
         if (cancelled) {
           return;

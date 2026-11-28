@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { File } from "expo-file-system";
 
+import { preflightFile } from "@/reader/fileSafety";
+
 export type PlainTextState =
   | { status: "loading" }
   | { status: "ready"; text: string }
@@ -9,14 +11,12 @@ export type PlainTextState =
 
 /**
  * Shared loader for every strategy that renders a file as text
- * (TXT now, Markdown in a later chunk, DOCX-extracted-text later).
- *
- * Load results are keyed to the uri that produced them: while a new uri
- * loads, the hook *derives* a loading state during render instead of
- * force-resetting state inside the effect (avoids cascading renders), and a
- * slow read of an old uri can never leak into a newer screen.
+ * (TXT/Markdown). Results are keyed to uri so a slow old read never leaks.
  */
-export function usePlainText(uri: string): PlainTextState {
+export function usePlainText(
+  uri: string,
+  type: "txt" | "md" = "txt",
+): PlainTextState {
   const [result, setResult] = useState<{ uri: string; state: PlainTextState }>(
     () => ({ uri, state: { status: "loading" } }),
   );
@@ -26,6 +26,20 @@ export function usePlainText(uri: string): PlainTextState {
 
     (async () => {
       try {
+        const decision = preflightFile(uri, type);
+        if (decision.status === "reject") {
+          if (!cancelled) {
+            setResult({
+              uri,
+              state:
+                decision.reason === "empty"
+                  ? { status: "empty" }
+                  : { status: "error", message: decision.message },
+            });
+          }
+          return;
+        }
+
         const file = new File(uri);
         const text = await file.text();
 
@@ -58,7 +72,7 @@ export function usePlainText(uri: string): PlainTextState {
     return () => {
       cancelled = true;
     };
-  }, [uri]);
+  }, [uri, type]);
 
   return result.uri === uri ? result.state : { status: "loading" };
 }
