@@ -4,8 +4,16 @@ import ReactNativeBlobUtil from "react-native-blob-util";
 import { getContentMetadata } from "@/services/content-metadata.service";
 import { sanitizeFilename } from "@/utils/filename.utils";
 import type { PickedAsset } from "@/types/document";
-import { MIME_TO_TYPE } from "./document.utils";
+
 import { fingerprintFile } from "./file.utils";
+import {
+  detectMimeFromScannedBytes,
+  guessNameFromUri,
+  mimeFromFilename,
+  nameWithResolvedExtension,
+  SIGNATURE_SCAN_BYTES,
+  supportedMime,
+} from "./intentDetection.utils";
 import { toBlobUtilPath } from "./filePath.utils";
 
 /**
@@ -14,41 +22,6 @@ import { toBlobUtilPath } from "./filePath.utils";
  * made afterwards by the ingest pipeline, like for picked documents.
  */
 const SHARED_CACHE_DIR_NAME = "shared";
-
-/**
- * Extension → MIME map for shared files.
- *
- * MIME type cannot be recovered from a content:// URL string — the intent's
- * MIME travels with the Intent object, which the URL event does not expose.
- * Expo File's `type` property asks Android's ContentResolver for that metadata;
- * the extension remains a fallback for providers that encode it in the URI.
- *
- * WhatsApp commonly exposes only an opaque UUID (`.../item/<uuid>`), so PDF
- * and DOCX signatures provide a final bounded fallback when its provider MIME
- * is generic. Unknown content still reaches the existing unsupported-type
- * alert rather than being guessed unsafely.
- */
-const EXTENSION_TO_MIME: Record<string, string> = {
-  ".pdf": "application/pdf",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".md": "text/markdown",
-  ".markdown": "text/markdown",
-  ".txt": "text/plain",
-  ".text": "text/plain",
-};
-
-const MIME_TO_EXTENSION: Record<string, string> = {
-  "application/pdf": ".pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-    ".docx",
-  "text/markdown": ".md",
-  "text/plain": ".txt",
-};
-
-const SIGNATURE_SCAN_BYTES = 1024 * 1024;
-const PDF_HEADER_SCAN_BYTES = 1024;
-const PDF_SIGNATURE = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
-const DOCX_DOCUMENT_PART = new TextEncoder().encode("word/document.xml");
 
 /**
  * True only for URLs that carry a document payload from the OS
@@ -68,64 +41,6 @@ export function isSharedIntentUrl(url: string | null | undefined): boolean {
  * Best effort — callers still sanitize; "document"-less names fall back to
  * the existing harmless defaults.
  */
-function guessNameFromUri(uri: string): string {
-  const path = uri.split(/[?#]/)[0] ?? "";
-  const segment = path.slice(path.lastIndexOf("/") + 1);
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
-function mimeFromFilename(name: string): string | undefined {
-  const ext = name.slice(name.lastIndexOf(".")).toLowerCase();
-  return EXTENSION_TO_MIME[ext];
-}
-
-/** Ignore generic/unsupported provider values; only app-supported MIME wins. */
-function supportedMime(mimeType: string | null | undefined): string | undefined {
-  const normalized = mimeType?.split(";", 1)[0]?.trim().toLowerCase();
-  return normalized && MIME_TO_TYPE[normalized] ? normalized : undefined;
-}
-
-function nameWithResolvedExtension(name: string, mimeType: string | undefined) {
-  if (!mimeType || mimeFromFilename(name)) {
-    return name;
-  }
-
-  const extension = MIME_TO_EXTENSION[mimeType];
-  return extension ? `${name}${extension}` : name;
-}
-
-function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
-  if (needle.length === 0 || needle.length > haystack.length) {
-    return false;
-  }
-
-  outer: for (let i = 0; i <= haystack.length - needle.length; i += 1) {
-    for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) {
-        continue outer;
-      }
-    }
-    return true;
-  }
-
-  return false;
-}
-
-function startsLikeZip(bytes: Uint8Array): boolean {
-  return (
-    bytes.length >= 4 &&
-    bytes[0] === 0x50 &&
-    bytes[1] === 0x4b &&
-    ((bytes[2] === 0x03 && bytes[3] === 0x04) ||
-      (bytes[2] === 0x05 && bytes[3] === 0x06) ||
-      (bytes[2] === 0x07 && bytes[3] === 0x08))
-  );
-}
-
 /**
  * Read at most 2 MiB (archive head + tail) to identify formats whose provider
  * MIME and filename are both opaque. Never loads a potentially large document
@@ -138,34 +53,15 @@ function mimeFromContent(file: File): string | undefined {
     const size = handle.size ?? file.size;
     const prefixLength = Math.min(size, SIGNATURE_SCAN_BYTES);
     const prefix = handle.readBytes(prefixLength);
-
-    if (
-      containsBytes(
-        prefix.subarray(0, Math.min(prefix.length, PDF_HEADER_SCAN_BYTES)),
-        PDF_SIGNATURE,
-      )
-    ) {
-      return "application/pdf";
-    }
-
-    if (!startsLikeZip(prefix)) {
-      return undefined;
-    }
-
-    if (containsBytes(prefix, DOCX_DOCUMENT_PART)) {
-      return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    }
+    let tail: Uint8Array | undefined;
 
     if (size > prefixLength) {
       const tailStart = Math.max(0, size - SIGNATURE_SCAN_BYTES);
       handle.offset = tailStart;
-      const tail = handle.readBytes(size - tailStart);
-      if (containsBytes(tail, DOCX_DOCUMENT_PART)) {
-        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-      }
+      tail = handle.readBytes(size - tailStart);
     }
 
-    return undefined;
+    return detectMimeFromScannedBytes(prefix, tail);
   } finally {
     handle.close();
   }
