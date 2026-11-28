@@ -2,7 +2,7 @@ import { Directory, File, FileMode, Paths } from "expo-file-system";
 import ReactNativeBlobUtil from "react-native-blob-util";
 
 import { getContentMetadata } from "@/services/content-metadata.service";
-import { sanitizeFilename } from "@/services/ingest.service";
+import { sanitizeFilename } from "@/utils/filename.utils";
 import type { PickedAsset } from "@/types/document";
 import { MIME_TO_TYPE } from "./document.utils";
 import { fingerprintFile } from "./file.utils";

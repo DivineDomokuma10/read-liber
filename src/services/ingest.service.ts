@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import type { PickedAsset } from "@/types/document";
+import { sanitizeFilename } from "@/utils/filename.utils";
 
 /**
  * Permanent ingested copies live under ${documentDirectory}/documents.
@@ -9,33 +10,6 @@ import type { PickedAsset } from "@/types/document";
  */
 const DOCUMENTS_DIR_NAME = "documents";
 const ID_PREFIX_LENGTH = 8;
-const MAX_NAME_LENGTH = 120;
-
-/**
- * Strip path segments and filesystem-hostile characters from a picker
- * filename. Keeps the extension so MIME inference by downstream renderers
- * keeps working; falls back to "document" when nothing sane remains.
- */
-export function sanitizeFilename(name: string): string {
-  const base = name.split(/[\\\/]/).pop() ?? "";
-  const cleaned = base
-    .replace(/[\u0000-\u001F<>:"|?*]/g, "_")
-    .trim()
-    .replace(/^[.\s]+/, "")
-    .replace(/[.\s]+$/, "");
-
-  if (!cleaned) {
-    return "document";
-  }
-
-  if (cleaned.length <= MAX_NAME_LENGTH) {
-    return cleaned;
-  }
-
-  const ext = cleaned.slice(cleaned.lastIndexOf("."));
-  const safeExt = ext.length < 12 && ext.includes(".") ? ext : "";
-  return `${cleaned.slice(0, MAX_NAME_LENGTH - safeExt.length)}${safeExt}`;
-}
 
 function shortId(): string {
   const cryptoRef = globalThis.crypto;
