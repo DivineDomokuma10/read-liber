@@ -46,4 +46,18 @@ describe("markdown parser", () => {
     }
     expect(blocks[1]).toMatchObject({ kind: "code", text: "code without end" });
   });
+
+  test("handles ordered lists and unicode content", () => {
+    const blocks = parseMarkdown("1. First\n2. Second\n\nПривет **мир** 🌍");
+    expect(blocks[0]).toMatchObject({ kind: "listItem", ordered: true, label: "1." });
+    expect(blocks[1]).toMatchObject({ kind: "listItem", ordered: true, label: "2." });
+    expect(blocks[2]).toMatchObject({ kind: "paragraph" });
+    if (blocks[2]?.kind === "paragraph") {
+      expect(blocks[2].spans).toEqual([
+        { type: "text", text: "Привет " },
+        { type: "strong", text: "мир" },
+        { type: "text", text: " 🌍" },
+      ]);
+    }
+  });
 });
