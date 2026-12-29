@@ -59,24 +59,26 @@ type LibraryFilter = "all" | "favorites";
  * Reads from expo-sqlite; empty DB renders <EmptyLibrary /> (spec:8).
  */
 export default function Library() {
-  const { onFilePick } = useDocFilePicker();
   const insets = useSafeAreaInsets();
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { onFilePick } = useDocFilePicker();
   const styles = useStyles(makeLibraryStyle);
+  const { colors, isDark, toggleTheme } = useTheme();
+
+  const [query, setQuery] = useState("");
+  const [searchActive, setSearchActive] = useState(false);
+  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [state, setState] = useState<LibraryState>({
     status: "loading",
     documents: [],
   });
-  const [searchActive, setSearchActive] = useState(false);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<LibraryFilter>("all");
+
   const [favoritePendingIds, setFavoritePendingIds] = useState<Set<string>>(
     () => new Set(),
   );
-  const [favoriteError, setFavoriteError] = useState<string | null>(null);
+
   const latestRequestRef = useRef(0);
   const favoritePendingRef = useRef<Set<string>>(new Set());
-
   const loadDocuments = useCallback(async (showLoading = false) => {
     const requestId = ++latestRequestRef.current;
 
@@ -137,6 +139,7 @@ export default function Library() {
 
   const handleOpenDocument = async () => {
     const saved = await onFilePick();
+
     if (saved) {
       await loadDocuments();
       router.push({ pathname: "/reader", params: { id: saved.id } });
@@ -234,241 +237,227 @@ export default function Library() {
 
   return (
     <AmbientBackground>
-      <SafeAreaView
-        style={styles.container}
-        edges={["top", "left", "right"]}
-      >
-      <View
-        style={[
-          styles.header,
-          searchActive && styles.searchHeader,
-        ]}
-      >
-        {searchActive ? (
-          <>
-            <View style={styles.searchField}>
-              <View style={styles.searchFieldSurface}>
-                <View pointerEvents="none" style={styles.searchIcon}>
-                  <SearchIcon size={18} color={colors.text.muted} />
+      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+        <View style={[styles.header, searchActive && styles.searchHeader]}>
+          {searchActive ? (
+            <>
+              <View style={styles.searchField}>
+                <View style={styles.searchFieldSurface}>
+                  <View pointerEvents="none" style={styles.searchIcon}>
+                    <SearchIcon size={18} color={colors.text.muted} />
+                  </View>
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    autoFocus
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    autoCorrect={false}
+                    inputMode="search"
+                    returnKeyType="search"
+                    maxLength={120}
+                    placeholder="Search documents"
+                    placeholderTextColor={colors.text.muted}
+                    selectionColor={colors.brand.secondary}
+                    underlineColorAndroid="transparent"
+                    style={styles.searchInput}
+                    accessibilityRole="search"
+                    accessibilityLabel="Search documents by filename"
+                  />
+                  {query.length > 0 ? (
+                    <TouchableOpacity
+                      style={styles.searchClear}
+                      onPress={() => setQuery("")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear library search"
+                    >
+                      <XCircleIcon size={18} color={colors.text.secondary} />
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
-                <TextInput
-                  value={query}
-                  onChangeText={setQuery}
-                  autoFocus
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  autoCorrect={false}
-                  inputMode="search"
-                  returnKeyType="search"
-                  maxLength={120}
-                  placeholder="Search documents"
-                  placeholderTextColor={colors.text.muted}
-                  selectionColor={colors.brand.secondary}
-                  underlineColorAndroid="transparent"
-                  style={styles.searchInput}
-                  accessibilityRole="search"
-                  accessibilityLabel="Search documents by filename"
-                />
-                {query.length > 0 ? (
+              </View>
+
+              <TouchableOpacity
+                style={styles.searchCancel}
+                onPress={closeSearch}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel library search"
+              >
+                <Text style={styles.searchCancelLabel}>Cancel</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <View style={styles.headerTitleBlock}>
+                <Text style={styles.headerEyebrow}>Your reader</Text>
+                <Text style={styles.headerTitle}>Recent</Text>
+              </View>
+
+              <View style={styles.headerActions}>
+                <IconButton
+                  accessibilityLabel={
+                    isDark ? "Switch to light theme" : "Switch to dark theme"
+                  }
+                  accessibilityRole="togglebutton"
+                  accessibilityState={{ checked: isDark }}
+                  onPress={toggleTheme}
+                >
+                  <MoonIcon color={colors.text.primary} />
+                </IconButton>
+                <IconButton
+                  accessibilityLabel="Search library"
+                  onPress={() => setSearchActive(true)}
+                >
+                  <SearchIcon color={colors.text.primary} />
+                </IconButton>
+              </View>
+            </>
+          )}
+        </View>
+
+        <View style={styles.filters}>
+          <FilterPill
+            active={filter === "all"}
+            label="All"
+            onPress={() => setFilter("all")}
+          />
+          <FilterPill
+            active={filter === "favorites"}
+            label="Favorites"
+            icon={(color) => <StarIcon size={13} color={color} />}
+            onPress={() => setFilter("favorites")}
+          />
+        </View>
+
+        {hasDocuments ? (
+          <>
+            {favoriteError ? (
+              <View style={styles.errorBanner} accessibilityLiveRegion="polite">
+                <Text style={styles.errorBannerText}>{favoriteError}</Text>
+                <TouchableOpacity
+                  onPress={() => setFavoriteError(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss favorite error"
+                >
+                  <Text style={styles.errorBannerAction}>Dismiss</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {state.status === "error" ? (
+              <View style={styles.errorBanner} accessibilityLiveRegion="polite">
+                <Text style={styles.errorBannerText}>{state.message}</Text>
+                <TouchableOpacity
+                  onPress={() => void loadDocuments()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading library"
+                >
+                  <Text style={styles.errorBannerAction}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {(hasSearchQuery || filter === "favorites") &&
+            !hasVisibleDocuments ? (
+              <View style={styles.stateContainer}>
+                <Text style={styles.stateTitle}>
+                  {hasSearchQuery ? "No documents found" : "No favorites yet"}
+                </Text>
+                <Text style={styles.stateMessage}>
+                  {hasSearchQuery
+                    ? "Try a different filename or open a new document."
+                    : "Star a document to keep it close at hand."}
+                </Text>
+                {hasSearchQuery ? (
                   <TouchableOpacity
-                    style={styles.searchClear}
+                    style={styles.retryButton}
                     onPress={() => setQuery("")}
                     accessibilityRole="button"
                     accessibilityLabel="Clear library search"
                   >
-                    <XCircleIcon size={18} color={colors.text.secondary} />
+                    <Text style={styles.retryButtonLabel}>Clear search</Text>
                   </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.searchCancel}
-              onPress={closeSearch}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel library search"
-            >
-              <Text style={styles.searchCancelLabel}>Cancel</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <View style={styles.headerTitleBlock}>
-              <Text style={styles.headerEyebrow}>Your reader</Text>
-              <Text style={styles.headerTitle}>Recent</Text>
-            </View>
-
-            <View style={styles.headerActions}>
-              <IconButton
-                accessibilityLabel={
-                  isDark ? "Switch to light theme" : "Switch to dark theme"
-                }
-                accessibilityRole="togglebutton"
-                accessibilityState={{ checked: isDark }}
-                onPress={toggleTheme}
-              >
-                <MoonIcon color={colors.text.primary} />
-              </IconButton>
-              <IconButton
-                accessibilityLabel="Search library"
-                onPress={() => setSearchActive(true)}
-              >
-                <SearchIcon color={colors.text.primary} />
-              </IconButton>
-            </View>
-          </>
-        )}
-      </View>
-
-      <View style={styles.filters}>
-        <FilterPill
-          active={filter === "all"}
-          label="All"
-          onPress={() => setFilter("all")}
-        />
-        <FilterPill
-          active={filter === "favorites"}
-          label="Favorites"
-          icon={(color) => <StarIcon size={13} color={color} />}
-          onPress={() => setFilter("favorites")}
-        />
-      </View>
-
-      {hasDocuments ? (
-        <>
-          {favoriteError ? (
-            <View
-              style={styles.errorBanner}
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={styles.errorBannerText}>{favoriteError}</Text>
-              <TouchableOpacity
-                onPress={() => setFavoriteError(null)}
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss favorite error"
-              >
-                <Text style={styles.errorBannerAction}>Dismiss</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
-          {state.status === "error" ? (
-            <View
-              style={styles.errorBanner}
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={styles.errorBannerText}>{state.message}</Text>
-              <TouchableOpacity
-                onPress={() => void loadDocuments()}
-                accessibilityRole="button"
-                accessibilityLabel="Retry loading library"
-              >
-                <Text style={styles.errorBannerAction}>Retry</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
-          {(hasSearchQuery || filter === "favorites") &&
-          !hasVisibleDocuments ? (
-            <View style={styles.stateContainer}>
-              <Text style={styles.stateTitle}>
-                {hasSearchQuery ? "No documents found" : "No favorites yet"}
-              </Text>
-              <Text style={styles.stateMessage}>
-                {hasSearchQuery
-                  ? "Try a different filename or open a new document."
-                  : "Star a document to keep it close at hand."}
-              </Text>
-              {hasSearchQuery ? (
-                <TouchableOpacity
-                  style={styles.retryButton}
-                  onPress={() => setQuery("")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear library search"
-                >
-                  <Text style={styles.retryButtonLabel}>Clear search</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={styles.retryButton}
-                  onPress={() => setFilter("all")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Show all documents"
-                >
-                  <Text style={styles.retryButtonLabel}>Show all</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.secondaryStateButton}
-                onPress={handleOpenDocument}
-                accessibilityRole="button"
-                accessibilityLabel="Open a document"
-              >
-                <Text style={styles.secondaryStateButtonLabel}>
-                  Open a document
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.listWrap}>
-              <SectionList
-                sections={sections}
-                extraData={favoritePendingIds}
-                keyExtractor={(item) => item.id}
-                contentContainerStyle={styles.listContent}
-                keyboardDismissMode="on-drag"
-                keyboardShouldPersistTaps="handled"
-                stickySectionHeadersEnabled={false}
-                renderItem={({ item }) => (
-                  <DocumentListItem
-                    document={item}
-                    onPress={handlePressDocument}
-                    onFavoriteChange={(document, favorite) =>
-                      void handleFavoriteChange(document, favorite)
-                    }
-                    favoritePending={favoritePendingIds.has(item.id)}
-                  />
+                ) : (
+                  <TouchableOpacity
+                    style={styles.retryButton}
+                    onPress={() => setFilter("all")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Show all documents"
+                  >
+                    <Text style={styles.retryButtonLabel}>Show all</Text>
+                  </TouchableOpacity>
                 )}
-              />
-            </View>
-          )}
-        </>
-      ) : state.status === "loading" ? (
-        <View style={styles.stateContainer}>
-          <ActivityIndicator
-            accessibilityLabel="Loading library"
-            accessibilityRole="progressbar"
-          />
-          <Text style={styles.stateMessage}>Loading your library…</Text>
-        </View>
-      ) : state.status === "error" ? (
-        <View style={styles.stateContainer}>
-          <Text style={styles.stateTitle}>Couldn’t load library</Text>
-          <Text style={styles.stateMessage}>{state.message}</Text>
-          <PrimaryButton
-            label="Retry"
-            style={styles.primaryStateButton}
-            onPress={() => void loadDocuments(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Retry loading library"
-          />
-        </View>
-      ) : (
-        <EmptyLibrary />
-      )}
+                <TouchableOpacity
+                  style={styles.secondaryStateButton}
+                  onPress={handleOpenDocument}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open a document"
+                >
+                  <Text style={styles.secondaryStateButtonLabel}>
+                    Open a document
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.listWrap}>
+                <SectionList
+                  sections={sections}
+                  extraData={favoritePendingIds}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={styles.listContent}
+                  keyboardDismissMode="on-drag"
+                  keyboardShouldPersistTaps="handled"
+                  stickySectionHeadersEnabled={false}
+                  renderItem={({ item }) => (
+                    <DocumentListItem
+                      document={item}
+                      onPress={handlePressDocument}
+                      onFavoriteChange={(document, favorite) =>
+                        void handleFavoriteChange(document, favorite)
+                      }
+                      favoritePending={favoritePendingIds.has(item.id)}
+                    />
+                  )}
+                />
+              </View>
+            )}
+          </>
+        ) : state.status === "loading" ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator
+              accessibilityLabel="Loading library"
+              accessibilityRole="progressbar"
+            />
+            <Text style={styles.stateMessage}>Loading your library…</Text>
+          </View>
+        ) : state.status === "error" ? (
+          <View style={styles.stateContainer}>
+            <Text style={styles.stateTitle}>Couldn’t load library</Text>
+            <Text style={styles.stateMessage}>{state.message}</Text>
+            <PrimaryButton
+              label="Retry"
+              style={styles.primaryStateButton}
+              onPress={() => void loadDocuments(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading library"
+            />
+          </View>
+        ) : (
+          <EmptyLibrary />
+        )}
 
-      {state.status !== "loading" ? (
-        <PrimaryButton
-          label="Open document"
-          icon={<PlusIcon size={16} color={colors.brand.onPrimary} />}
-          style={[
-            styles.fab,
-            { bottom: Math.max(insets.bottom, layout.safeBottomMin) },
-          ]}
-          onPress={handleOpenDocument}
-          accessibilityLabel="Open a document"
-        />
-      ) : null}
+        {state.status !== "loading" ? (
+          <PrimaryButton
+            label="Open document"
+            icon={<PlusIcon size={16} color={colors.brand.onPrimary} />}
+            style={[
+              styles.fab,
+              { bottom: Math.max(insets.bottom, layout.safeBottomMin) },
+            ]}
+            onPress={handleOpenDocument}
+            accessibilityLabel="Open a document"
+          />
+        ) : null}
       </SafeAreaView>
     </AmbientBackground>
   );

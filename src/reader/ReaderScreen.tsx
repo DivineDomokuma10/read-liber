@@ -42,7 +42,11 @@ function readScaleIndex(): number {
   try {
     const raw = Storage.getItemSync(SCALE_KEY);
     const parsed = raw === null ? Number.NaN : parseInt(raw, 10);
-    if (Number.isInteger(parsed) && parsed >= 0 && parsed < SCALE_STEPS.length) {
+    if (
+      Number.isInteger(parsed) &&
+      parsed >= 0 &&
+      parsed < SCALE_STEPS.length
+    ) {
       return parsed;
     }
   } catch {
@@ -60,11 +64,11 @@ type Props = {
 };
 
 export function ReaderScreen({ documentId }: Props) {
-  const { state, reload, setFavorite } = useReaderDocument(documentId);
-  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const styles = useStyles(makeReaderStyle);
+  const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
+  const styles = useStyles(makeReaderStyle);
+  const { state, reload, setFavorite } = useReaderDocument(documentId);
 
   /** Clean-read mode: content fills the screen; controls live on tap. */
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -91,7 +95,10 @@ export function ReaderScreen({ documentId }: Props) {
     if (!controlsVisible) {
       return undefined;
     }
-    const timer = setTimeout(() => setControlsVisible(false), CONTROLS_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => setControlsVisible(false),
+      CONTROLS_TIMEOUT_MS,
+    );
     return () => clearTimeout(timer);
   }, [controlsVisible]);
 
@@ -144,7 +151,10 @@ export function ReaderScreen({ documentId }: Props) {
 
   const adjustScale = useCallback(
     (delta: number) => {
-      const next = Math.min(Math.max(scaleIndex + delta, 0), SCALE_STEPS.length - 1);
+      const next = Math.min(
+        Math.max(scaleIndex + delta, 0),
+        SCALE_STEPS.length - 1,
+      );
       if (next === scaleIndex) {
         return;
       }
@@ -198,10 +208,7 @@ export function ReaderScreen({ documentId }: Props) {
         : { page: 1, percent: 0 };
 
   return (
-    <SafeAreaView
-      style={styles.container}
-      edges={["top", "left", "right"]}
-    >
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <Animated.View
         pointerEvents={controlsVisible ? "box-none" : "none"}
         style={[
@@ -219,55 +226,52 @@ export function ReaderScreen({ documentId }: Props) {
           },
         ]}
       >
-          <IconButton
-            onPress={goToLibrary}
-            accessibilityLabel="Back to library"
-          >
-            <ChevronLeftIcon color={colors.text.primary} />
-          </IconButton>
+        <IconButton onPress={goToLibrary} accessibilityLabel="Back to library">
+          <ChevronLeftIcon color={colors.text.primary} />
+        </IconButton>
 
-          <View
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={
-              state.status === "ready"
-                ? `${state.document.name}, ${state.document.type}`
-                : "Reader"
-            }
-            style={styles.headerTitleChip}
-          >
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {state.status === "ready" ? state.document.name : "Reader"}
-            </Text>
-            {state.status === "ready" ? (
-              <View style={styles.headerMeta}>
-                <FormatBadge type={state.document.type} variant="tag" />
-              </View>
-            ) : null}
-          </View>
-
+        <View
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={
+            state.status === "ready"
+              ? `${state.document.name}, ${state.document.type}`
+              : "Reader"
+          }
+          style={styles.headerTitleChip}
+        >
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {state.status === "ready" ? state.document.name : "Reader"}
+          </Text>
           {state.status === "ready" ? (
-            <IconButton
-              onPress={() => void handleFavoriteToggle()}
-              disabled={favoritePending}
-              accessibilityLabel={
-                state.document.favorite === 1
-                  ? `Remove ${state.document.name} from favorites`
-                  : `Add ${state.document.name} to favorites`
-              }
-              accessibilityRole="togglebutton"
-              accessibilityState={{
-                checked: state.document.favorite === 1,
-                disabled: favoritePending,
-              }}
-            >
-              {state.document.favorite === 1 ? (
-                <StarFilledIcon color={colors.favorite.color} />
-              ) : (
-                <StarIcon color={colors.text.primary} />
-              )}
-            </IconButton>
+            <View style={styles.headerMeta}>
+              <FormatBadge type={state.document.type} variant="tag" />
+            </View>
           ) : null}
+        </View>
+
+        {state.status === "ready" ? (
+          <IconButton
+            onPress={() => void handleFavoriteToggle()}
+            disabled={favoritePending}
+            accessibilityLabel={
+              state.document.favorite === 1
+                ? `Remove ${state.document.name} from favorites`
+                : `Add ${state.document.name} to favorites`
+            }
+            accessibilityRole="togglebutton"
+            accessibilityState={{
+              checked: state.document.favorite === 1,
+              disabled: favoritePending,
+            }}
+          >
+            {state.document.favorite === 1 ? (
+              <StarFilledIcon color={colors.favorite.color} />
+            ) : (
+              <StarIcon color={colors.text.primary} />
+            )}
+          </IconButton>
+        ) : null}
       </Animated.View>
 
       {controlsVisible && favoriteError ? (
@@ -342,57 +346,54 @@ export function ReaderScreen({ documentId }: Props) {
               </Text>
             </View>
 
-              {state.document.type !== "pdf" ? (
-                <View style={styles.settingsPill}>
-                  <Pressable
-                    onPress={() => adjustScale(-1)}
-                    disabled={scaleIndex === 0}
-                    accessibilityState={{ disabled: scaleIndex === 0 }}
-                    style={styles.controlsButton}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Smaller text"
+            {state.document.type !== "pdf" ? (
+              <View style={styles.settingsPill}>
+                <Pressable
+                  onPress={() => adjustScale(-1)}
+                  disabled={scaleIndex === 0}
+                  accessibilityState={{ disabled: scaleIndex === 0 }}
+                  style={styles.controlsButton}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Smaller text"
+                >
+                  <Text
+                    style={[
+                      styles.controlsButtonLabel,
+                      styles.controlsSizeLabel,
+                      scaleIndex === 0 && styles.controlsSizeDisabled,
+                    ]}
                   >
-                    <Text
-                      style={[
-                        styles.controlsButtonLabel,
-                        styles.controlsSizeLabel,
-                        scaleIndex === 0 && styles.controlsSizeDisabled,
-                      ]}
-                    >
-                      {"A\u2212"}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => adjustScale(1)}
-                    disabled={scaleIndex === SCALE_STEPS.length - 1}
-                    accessibilityState={{
-                      disabled: scaleIndex === SCALE_STEPS.length - 1,
-                    }}
-                    style={styles.controlsButton}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Larger text"
+                    {"A\u2212"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => adjustScale(1)}
+                  disabled={scaleIndex === SCALE_STEPS.length - 1}
+                  accessibilityState={{
+                    disabled: scaleIndex === SCALE_STEPS.length - 1,
+                  }}
+                  style={styles.controlsButton}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Larger text"
+                >
+                  <Text
+                    style={[
+                      styles.controlsButtonLabel,
+                      styles.controlsSizeLabel,
+                      scaleIndex === SCALE_STEPS.length - 1 &&
+                        styles.controlsSizeDisabled,
+                    ]}
                   >
-                    <Text
-                      style={[
-                        styles.controlsButtonLabel,
-                        styles.controlsSizeLabel,
-                        scaleIndex === SCALE_STEPS.length - 1 &&
-                          styles.controlsSizeDisabled,
-                      ]}
-                    >
-                      {"A+"}
-                    </Text>
-                  </Pressable>
-                  <View
-                    accessible={false}
-                    style={styles.controlsEllipsis}
-                  >
-                    <EllipsisIcon size={18} color={colors.text.secondary} />
-                  </View>
+                    {"A+"}
+                  </Text>
+                </Pressable>
+                <View accessible={false} style={styles.controlsEllipsis}>
+                  <EllipsisIcon size={18} color={colors.text.secondary} />
                 </View>
-              ) : null}
+              </View>
+            ) : null}
           </Animated.View>
         </>
       ) : null}
